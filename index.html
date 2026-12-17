@@ -1306,7 +1306,10 @@
       </section>
     </div>
 
-    <footer>بدون سرور · بدون آپلود · بدون وابستگی خارجی</footer>
+    <footer>
+      <div dir="ltr">۱.۰.۵</div>
+      بدون سرور · بدون آپلود · بدون وابستگی خارجی
+    </footer>
   </div>
 
   <style>
@@ -1460,6 +1463,7 @@
     }
   </style>
 
+  <script src="assets/webp/encoder.js"></script>
   <script>
     (function () {
       "use strict";
@@ -1949,19 +1953,6 @@
         return !!IMAGE_EXTENSIONS[ext];
       }
 
-      function supportsWebPEncode() {
-        try {
-          var canvas = document.createElement("canvas");
-          canvas.width = 1;
-          canvas.height = 1;
-          var data = canvas.toDataURL("image/webp", 0.8).toLowerCase();
-          // Browsers that do not support WebP silently return PNG here.
-          return data.indexOf("data:image/webp") === 0 && data.length > 30;
-        } catch (e) {
-          return false;
-        }
-      }
-
       function loadImageFromFile(file) {
         return new Promise(function (resolve, reject) {
           var url = URL.createObjectURL(file);
@@ -1994,43 +1985,47 @@
         });
       }
 
-      function canvasToWebpBlob(canvas, quality) {
-        return new Promise(function (resolve, reject) {
-          try {
-            if (canvas.toBlob) {
-              canvas.toBlob(
-                function (blob) {
-                  if (!blob) {
-                    reject(new Error("ساخت فایل WebP ناموفق بود. ممکن است حافظه کافی نباشد."));
-                    return;
-                  }
-                  if (blob.type && blob.type !== "image/webp") {
-                    reject(new Error("مرورگر خروجی WebP تولید نکرد. از مرورگر به‌روزتری استفاده کنید."));
-                    return;
-                  }
-                  resolve(blob);
-                },
-                "image/webp",
-                quality
-              );
-            } else {
-              var dataUrl = canvas.toDataURL("image/webp", quality);
-              if (dataUrl.indexOf("data:image/webp") !== 0) {
-                reject(new Error("مرورگر از کدگذاری WebP پشتیبانی نمی‌کند."));
-                return;
-              }
-              var parts = dataUrl.split(",");
-              var binary = atob(parts[1]);
-              var arr = new Uint8Array(binary.length);
-              for (var i = 0; i < binary.length; i++) {
-                arr[i] = binary.charCodeAt(i);
-              }
-              resolve(new Blob([arr], { type: "image/webp" }));
-            }
-          } catch (err) {
-            reject(err);
-          }
-        });
+      function tryNativeWebp(canvas, quality) {
+        return new Promise(function (resolve) {
+          canvas.toBlob(resolve, "image/webp", quality);
+        }).catch(function () { return null; });
+      }
+
+      var nativeWebpSupported;
+      var webpEncoder;
+
+      async function canvasToWebpBlob(canvas, quality) {
+        // Probe once with a tiny canvas to avoid encoding a full-size PNG on Safari.
+        if (nativeWebpSupported === undefined) {
+          var probe = document.createElement("canvas");
+          probe.width = probe.height = 1;
+          var test = probe.toBlob && await tryNativeWebp(probe, quality);
+          nativeWebpSupported = !!test && test.type === "image/webp";
+        }
+        if (nativeWebpSupported) {
+          var blob = await tryNativeWebp(canvas, quality);
+          if (blob && blob.type === "image/webp" && blob.size) return blob;
+          if (blob && blob.type === "image/png") nativeWebpSupported = false;
+        }
+
+        try {
+          if (!webpEncoder) webpEncoder = window.createWebpEncoder();
+          var encode = await webpEncoder;
+        } catch (err) {
+          webpEncoder = null;
+          throw new Error("مبدل آفلاین WebP بارگذاری نشد. فایل assets/webp/encoder.js و پشتیبانی مرورگر از WebAssembly را بررسی کنید.");
+        }
+
+        try {
+          var pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+          canvas.width = 0;
+          var bytes = encode(pixels, quality);
+          if (!bytes || !bytes.byteLength) throw new Error();
+          return new Blob([bytes], { type: "image/webp" });
+        } catch (err) {
+          webpEncoder = null;
+          throw new Error("تبدیل به WebP ناموفق بود. ابعاد تصویر را کوچک‌تر کنید.");
+        }
       }
 
       function updateSavings(originalSize, webpSize) {
@@ -2157,6 +2152,7 @@
           var blob = await canvasToWebpBlob(canvas, quality);
           return { blob: blob, width: sized.width, height: sized.height };
         } finally {
+          if (canvas) canvas.width = 0;
           URL.revokeObjectURL(tempUrl);
         }
       }

@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>تبدیل WebP · کراپ تصویر · تولید پسورد</strong><br />
-  کاملاً آفلاین در مرورگر — بدون سرور، بدون آپلود، بدون وابستگی خارجی
+  کاملاً آفلاین در مرورگر — بدون سرور، بدون آپلود، بدون وابستگی به اینترنت
 </p>
 
 <p align="center">
@@ -54,6 +54,8 @@ python3 -m http.server 8080
 # سپس http://127.0.0.1:8080
 ```
 
+برای مرورگرهایی که از خروجی WebP در Canvas پشتیبانی نمی‌کنند، پوشهٔ `assets/webp` را همراه صفحه نگه دارید. فایل `encoder.js` شامل کد و WebAssembly مبدل [@jsquash/webp 1.5.0](https://www.npmjs.com/package/@jsquash/webp/v/1.5.0) است. مجوزهای کتابخانه و کدک در همان پوشه قرار دارند.
+
 ## ساختار
 
 ```text
@@ -63,6 +65,7 @@ python3 -m http.server 8080
 ├── LICENSE
 ├── README.md
 ├── assets/
+│   ├── webp/
 │   ├── favicon.svg
 │   ├── favicon-32.png
 │   ├── apple-touch-icon.png
